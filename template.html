@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhonePe Pulse Dashboard</title>
+<style>:root{color-scheme:light;--bg:#f6f4fa;--card:#fff;--ink:#1d1530;--a:#5f259f;--mut:#6d6680}@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#140f1f;--card:#1f1830;--ink:#eee9f7;--a:#b58be8;--mut:#a49cb8}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}.g{display:grid;gap:12px;margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.w{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.c{background:var(--card);border-radius:10px;padding:12px}b{font-size:20px;display:block}small,label{color:var(--mut)}select{width:100%;padding:6px}svg{width:100%}text{fill:var(--mut);font-size:11px}.r{display:grid;grid-template-columns:130px 1fr 80px;gap:8px;align-items:center;margin:4px 0}.r i{height:12px;background:var(--a);border-radius:3px}</style>
+<h1>PhonePe Pulse Dashboard</h1><div class="g" id="f"></div><div class="g" id="k"></div>
+<div class="g w"><div class="c"><h3>Geo map</h3><small>Bubble size = selected metric. Click a state to drill down.</small><svg id="map" viewBox="0 0 400 430"></svg></div><div class="c"><h3 id="rt"></h3><div id="rank"></div></div>
+<div class="c"><h3>Trend</h3><svg id="tr" viewBox="0 0 400 220"></svg></div><div class="c"><h3 id="gt"></h3><svg id="gr" viewBox="0 0 400 220"></svg></div><div class="c"><h3>Category mix (transaction count)</h3><div id="mix"></div></div></div>
+<script>
+const {S,C,D}=__DATA__;
+const uniq=a=>[...new Set(a)].sort(),states=uniq(S.map(r=>r[0])),years=uniq(S.map(r=>r[3]));
+const M={"Transactions":"t","Value (₹)":"a","Avg ticket (₹)":"k","Registered users":"u","Registered merchants":"m","Transactions per user":"p"};
+const F={Year:years,Quarter:["All",1,2,3,4],Metric:Object.keys(M),Category:["All","P2P","Business","Utility"],State:["All India",...states],"Compare with":["None",...states],"Rank level":["State","District"],"Show":[5,10,15,36],Order:["Top","Bottom"],"Trend period":["Quarterly","Annual"],Growth:["YoY","QoQ"]};
+for(const n in F)f.insertAdjacentHTML('beforeend',`<label>${n}<select id="${n}">${F[n].map(v=>`<option>${v}</option>`).join('')}</select></label>`);
+const v=n=>document.getElementById(n).value;Year=document.getElementById('Year');Year.value=2025;
+const fmt=x=>x==null||!isFinite(x)?'n/a':x>=1e12?(x/1e12).toFixed(2)+' lakh Cr':x>=1e7?(x/1e7).toFixed(2)+' Cr':x>=1e5?(x/1e5).toFixed(2)+' L':Math.round(x).toLocaleString('en-IN');
+/* S:[state,lat,lon,year,q,txn,amt,users,merch]  C:[state,year,q,cat,txn]  D:[state,district,year,q,txn,amt,users] */
+function agg(st,y,q){const r=S.filter(x=>(st=="All India"||x[0]==st)&&x[3]==y&&(q=="All"||x[4]==q));if(!r.length)return null;
+const last=Math.max(...r.map(x=>x[4])),end=r.filter(x=>x[4]==last),sum=(a,i)=>a.reduce((s,x)=>s+(x[i]??NaN),0);
+let t=sum(r,5),a=sum(r,6),u=sum(end,7),m=sum(end,8),ct=v('Category');
+const tc=ct=="All"?t:C.filter(x=>(st=="All India"||x[0]==st)&&x[1]==y&&(q=="All"||x[2]==q)&&x[3]==ct).reduce((s,x)=>s+x[4],0);
+return{t:tc,a,k:a/t,u,m,p:t/u,n:r.length/(st=="All India"?states.length:1)}}
+const val=(st,y,q)=>agg(st,y,q)?.[M[v('Metric')]];
+function series(st){const o=[];for(const y of years)if(v('Trend period')=="Annual"){const x=agg(st,y,"All");if(x&&x.n==4)o.push([y,x[M[v('Metric')]]])}else for(const q of[1,2,3,4]){const x=val(st,y,q);if(x!=null)o.push([y+' Q'+q,x])}return o}
+function line(el,sets){const all=sets.flat().map(p=>p[1]).filter(isFinite),hi=Math.max(0,...all),lo=Math.min(0,...all),L=sets[0],Y=n=>190-(n-lo)/((hi-lo)||1)*170,X=i=>10+i*380/Math.max(1,L.length-1);
+el.innerHTML=`<line x1="10" x2="390" y1="${Y(0)}" y2="${Y(0)}" stroke="gray"/>`+sets.map((s,j)=>`<polyline fill="none" stroke="${j?'#e8833a':'var(--a)'}" stroke-width="2.5" points="${s.map((p,i)=>isFinite(p[1])?X(i)+','+Y(p[1]):'').join(' ')}"/>`+s.map((p,i)=>isFinite(p[1])?`<circle cx="${X(i)}" cy="${Y(p[1])}" r="3" fill="${j?'#e8833a':'var(--a)'}"><title>${p[0]}: ${Math.abs(p[1])<1000?p[1].toFixed(1):fmt(p[1])}</title></circle>`:'').join('')).join('')+`<text x="10" y="12">max ${hi<1000?hi.toFixed(1):fmt(hi)}</text><text x="10" y="212">${L[0]?.[0]??''}</text><text x="345" y="212">${L.at(-1)?.[0]??''}</text>`}
+function draw(){const st=v('State'),y=+v('Year'),q=v('Quarter'),key=M[v('Metric')];
+const cur=agg(st,y,q),qs=S.filter(x=>x[3]==y&&(q=="All"||x[4]==q)).map(x=>x[4]),prevQ=uniq(qs);
+/* like-for-like YoY: same quarters of the previous year */
+let prev=null;if(cur){if(q!="All"||prevQ.length==4)prev=agg(st,y-1,q);else{const a=prevQ.map(i=>agg(st,y-1,i)),z=a.at(-1);if(z){const t=a.reduce((s,x)=>s+x.t,0),am=a.reduce((s,x)=>s+x.a,0),raw=a.reduce((s,x)=>s+x.a/x.k,0);prev={t,a:am,k:am/raw,u:z.u,m:z.m,p:raw/z.u}}}}
+k.innerHTML=cur?Object.entries(M).map(([n,i])=>{const g=prev?(cur[i]/prev[i]-1)*100:NaN;return`<div class="c"><small>${n}</small><b>${i=='p'?cur[i].toFixed(1):fmt(cur[i])}</b><small>${isFinite(g)?(g>0?'▲ ':'▼ ')+g.toFixed(1)+'% YoY':''}</small></div>`}).join(''):'<div class="c">No data for this period</div>';
+const sv=states.map(s=>[s,val(s,y,q)]).filter(p=>isFinite(p[1])),mx=Math.max(...sv.map(p=>p[1]));
+map.innerHTML=sv.map(([s,n])=>{const r=S.find(x=>x[0]==s);return`<circle data-s="${s}" cx="${(r[2]-67)*13}" cy="${(37-r[1])*14}" r="${3+22*Math.sqrt(n/mx)}" fill="var(--a)" fill-opacity="${s==st?1:.5}" style="cursor:pointer"><title>${s}: ${fmt(n)}</title></circle>`}).join('');
+let rows=sv,lv=v('Rank level');
+if(lv=="District"){const g={};D.filter(x=>(st=="All India"||x[0]==st)&&x[2]==y&&(q=="All"||x[3]==q)).forEach(x=>{const o=g[x[1]+', '+x[0]]??={t:0,a:0,u:0,l:0};o.t+=x[4];o.a+=x[5];if(x[3]>=o.l){o.l=x[3];o.u=x[6]}});
+rows=Object.entries(g).map(([n,o])=>[n,{t:o.t,a:o.a,k:o.a/o.t,u:o.u,p:o.t/o.u}[key]]).filter(p=>isFinite(p[1]))}
+rows.sort((a,b)=>v('Order')=="Top"?b[1]-a[1]:a[1]-b[1]);rows=rows.slice(0,+v('Show'));const top=Math.max(...rows.map(p=>p[1]));
+rt.textContent=`${v('Order')} ${lv.toLowerCase()}s: ${v('Metric')}`;rank.innerHTML=rows.map(([n,x])=>`<div class="r"><span>${n}</span><span><i style="display:block;width:${x/top*100}%"></i></span><span>${key=='p'?x.toFixed(1):fmt(x)}</span></div>`).join('')||'No data for this selection';
+const names=[st,...(v('Compare with')=="None"?[]:[v('Compare with')])];line(tr,names.map(series));
+const lag=v('Trend period')=="Annual"?1:v('Growth')=="YoY"?4:1;gt.textContent=(v('Trend period')=="Annual"?'YoY':v('Growth'))+' growth %';
+line(gr,names.map(s=>{const a=series(s);return a.slice(lag).map((p,i)=>[p[0],(p[1]/a[i][1]-1)*100])}));
+const mixv=["P2P","Business","Utility"].map(c=>[c,C.filter(x=>(st=="All India"||x[0]==st)&&x[1]==y&&(q=="All"||x[2]==q)&&x[3]==c).reduce((s,x)=>s+x[4],0)]),tot=mixv.reduce((s,p)=>s+p[1],0);
+mix.innerHTML=!tot?'No data for this period':mixv.map(([c,n])=>`<div class="r"><span>${c}</span><span><i style="display:block;width:${n/tot*100}%"></i></span><span>${(n/tot*100).toFixed(1)}%</span></div>`).join('')}
+f.onchange=draw;map.onclick=e=>{const s=e.target.dataset.s;if(s){document.getElementById('State').value=s;document.getElementById('Rank level').value="District";draw()}};draw();
+</script></html>

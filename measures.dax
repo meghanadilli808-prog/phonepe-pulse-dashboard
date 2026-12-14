@@ -1,0 +1,22 @@
+-- Create each item separately (Modeling > New table / New measure)
+DimState = DISTINCT(state_summary[state])
+DimDate = DISTINCT(SELECTCOLUMNS(state_summary,"qidx",state_summary[qidx],"year",state_summary[year],"quarter",state_summary[quarter],"period",state_summary[period]))
+
+Transactions = IF(ISFILTERED(category[category]), SUM(category[transactions]), SUM(state_summary[transactions]))
+All Txns = SUM(state_summary[transactions])
+Value = SUM(state_summary[amount])
+Avg Ticket = DIVIDE([Value], [All Txns])
+-- registrations are life-to-date: take the latest quarter, never sum quarters
+Users = VAR q = MAX(DimDate[qidx]) RETURN CALCULATE(SUM(state_summary[users]), REMOVEFILTERS(DimDate), DimDate[qidx] = q)
+Merchants = VAR q = MAX(DimDate[qidx]) RETURN CALCULATE(SUM(state_summary[merchants]), REMOVEFILTERS(DimDate), DimDate[qidx] = q)
+Txns per User = DIVIDE([All Txns], [Users])
+
+Txn Prev Year = VAR q = VALUES(DimDate[qidx]) VAR p = SELECTCOLUMNS(q, "q", DimDate[qidx] - 4) RETURN CALCULATE([Transactions], REMOVEFILTERS(DimDate), TREATAS(p, DimDate[qidx]))
+Txn YoY % = DIVIDE([Transactions] - [Txn Prev Year], [Txn Prev Year])
+Txn QoQ % = VAR q = MAX(DimDate[qidx]) VAR c = CALCULATE([Transactions], REMOVEFILTERS(DimDate), DimDate[qidx] = q) VAR p = CALCULATE([Transactions], REMOVEFILTERS(DimDate), DimDate[qidx] = q - 1) RETURN DIVIDE(c - p, p)
+Txn CAGR 2018-25 = VAR a = CALCULATE([Transactions], REMOVEFILTERS(DimDate), DimDate[year] = 2018) VAR b = CALCULATE([Transactions], REMOVEFILTERS(DimDate), DimDate[year] = 2025) RETURN POWER(DIVIDE(b, a), 1/7) - 1
+
+-- District page
+District Txns = SUM(district[transactions])
+District Value = SUM(district[amount])
+District Users = VAR q = MAX(district[qidx]) RETURN CALCULATE(SUM(district[users]), district[qidx] = q)
